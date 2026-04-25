@@ -1,0 +1,57 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build & package
+        run: npm run dist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Find installer
+        id: find_installer
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path dist -Filter "*.exe" -Recurse | Select-Object -First 1
+          echo "INSTALLER_PATH=$($exe.FullName)" >> $env:GITHUB_OUTPUT
+          echo "INSTALLER_NAME=$($exe.Name)" >> $env:GITHUB_OUTPUT
+
+      - name: Create GitHub Release and upload installer
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Trade Journal ${{ github.ref_name }}
+          body: |
+            ## Download
+
+            Download **${{ steps.find_installer.outputs.INSTALLER_NAME }}** below and run it to install.
+
+            The installer will add Trade Journal to your Start Menu and Desktop.
+
+            ---
+
+            **What's new in ${{ github.ref_name }}:** see [CHANGELOG](https://github.com/${{ github.repository }}/commits/${{ github.ref_name }})
+          files: ${{ steps.find_installer.outputs.INSTALLER_PATH }}
+          draft: false
+          prerelease: false
